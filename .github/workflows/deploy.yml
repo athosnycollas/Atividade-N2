@@ -1,0 +1,57 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  staging:
+    name: Deploy em Staging
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Executar testes
+        run: npm test
+
+      - name: Deploy (simulado) em Staging
+        run: echo "Deploy do commit ${GITHUB_SHA} em staging concluído"
+
+      - name: Quality gate - health check pós-deploy
+        run: |
+          PORT=3000 node src/index.js &
+          SERVER_PID=$!
+          for i in $(seq 1 15); do
+            if curl -fsS http://localhost:3000/health; then
+              kill $SERVER_PID
+              exit 0
+            fi
+            sleep 1
+          done
+          kill $SERVER_PID
+          echo "Health check falhou"
+          exit 1
+
+  production:
+    name: Deploy em Produção
+    runs-on: ubuntu-latest
+    needs: staging
+    # Exige aprovação manual de @athosnycollas (required reviewers no environment "production")
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Deploy (simulado) em Produção
+        run: echo "Deploy do commit ${GITHUB_SHA} em produção concluído"
